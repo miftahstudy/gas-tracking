@@ -1,3 +1,4 @@
+import calendar
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -9,7 +10,21 @@ import bulk
 from logic import hitung
 from pdf import NAMA_BULAN, buat_pdf
 
-st.set_page_config(page_title="Catatan Gas Toko", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Catatan Gas Toko", page_icon="🔥", layout="centered")
+st.markdown("""<style>
+.block-container{padding:3.5rem .7rem 3rem}
+h1{font-size:1.35rem!important} h2,h3{font-size:1.1rem!important}
+input{font-size:18px!important}
+.stButton button,.stFormSubmitButton button,.stDownloadButton button{min-height:46px}
+button[data-baseweb="tab"] p{font-size:15px}
+table{font-size:13px!important;width:100%} th,td{padding:6px 3px!important;text-align:center!important;white-space:nowrap}
+.st-key-kal [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:4px}
+.st-key-kal [data-testid="stColumn"]{min-width:0!important;width:0!important;flex:1 1 0!important}
+.st-key-kal button{min-height:40px!important;padding:0!important}
+.st-key-kal [class*="st-key-k1"] button{background:#2e7d32;color:#fff;border-color:#2e7d32}
+.st-key-kal [class*="st-key-k01"] button,.st-key-kal [class*="st-key-k11"] button{border:3px solid #ff9800}
+.st-key-hapus button{background:#c62828;color:#fff;border-color:#c62828}
+</style>""", unsafe_allow_html=True)
 
 
 def rahasia(nama, bawaan):
@@ -72,45 +87,80 @@ def warna(s):
 
 st.title("🔥 Catatan Gas Toko")
 if db().url.drivername.startswith("sqlite"):
-    st.warning("Data masih disimpan di file lokal. Sebelum dipublish, isi DATABASE_URL "
-               "di Secrets supaya data tidak hilang.")
+    st.warning("Data masih di file lokal. Isi DATABASE_URL di Secrets.")
 
 data = pd.read_sql("SELECT * FROM gas", db())
 hari_ini = datetime.now(ZoneInfo("Asia/Jakarta")).date()
+st.session_state.setdefault("tgl", hari_ini)
 
-tab_input, tab_rekap, tab_bulan, tab_pdf = st.tabs(
-    ["✏️ Input", "📋 Rekap harian", "📊 Bulanan", "📄 PDF"])
+
+def pilih(t):
+    st.session_state.tgl = t
+
+
+def geser(n):
+    t = st.session_state.tgl
+    y, m = divmod(t.year * 12 + t.month - 1 + n, 12)
+    pilih(date(y, m + 1, 1))
+
+
+def kalender(tgl, terisi):
+    with st.container(key="kal"):
+        a, b, c = st.columns([1, 4, 1])
+        a.button("◀", on_click=geser, args=(-1,), width="stretch")
+        b.markdown(f"<h3 style='text-align:center'>{NAMA_BULAN[tgl.month - 1]} {tgl.year}</h3>",
+                   unsafe_allow_html=True)
+        c.button("▶", on_click=geser, args=(1,), width="stretch")
+        for kolom, h in zip(st.columns(7), ["Sn", "Sl", "Rb", "Km", "Jm", "Sb", "Mg"]):
+            kolom.markdown(f"<center><b>{h}</b></center>", unsafe_allow_html=True)
+        for minggu in calendar.monthcalendar(tgl.year, tgl.month):
+            for kolom, n in zip(st.columns(7), minggu):
+                if n:
+                    t = date(tgl.year, tgl.month, n)
+                    tanda = f"k{int(t.isoformat() in terisi)}{int(t == tgl)}"
+                    kolom.button(str(n), key=f"{tanda}-{t}", on_click=pilih, args=(t,), width="stretch")
+    st.caption("🟩 sudah diisi · bingkai oranye = tanggal dipilih")
+
+
+tab_input, tab_rekap, tab_bulan, tab_pdf = st.tabs(["✏️ Input", "📋 Rekap", "📊 Bulanan", "📄 PDF"])
 
 with tab_input:
-    tgl = st.date_input("Tanggal", hari_ini, format="DD/MM/YYYY")
+    tgl = st.session_state.tgl
+    kalender(tgl, set(data.tgl))
     key = tgl.isoformat()
     lama = data[data.tgl == key]
     ada = not lama.empty
-    nilai = lama.iloc[0] if ada else {"arman": 0, "mardiah": 0, "datang": 0}
-    if ada:
-        st.info("Tanggal ini sudah ada datanya. Ubah angkanya lalu simpan.")
-    with st.form(f"form-{key}"):
-        a, b, c = st.columns(3)
-        arman = a.number_input("Kuota Arman", 0, step=1, value=int(nilai["arman"]), key=f"a{key}")
-        mardiah = b.number_input("Kuota Mardiah", 0, step=1, value=int(nilai["mardiah"]), key=f"m{key}")
-        datang = c.number_input("Gas datang (0 = belum datang)", 0, step=1,
-                                value=int(nilai["datang"]), key=f"d{key}")
-        if st.form_submit_button("Simpan", type="primary", use_container_width=True):
-            jalankan("INSERT INTO gas VALUES (:t,:a,:m,:d) ON CONFLICT (tgl) DO UPDATE SET "
-                     "arman=excluded.arman, mardiah=excluded.mardiah, datang=excluded.datang",
-                     t=key, a=arman, m=mardiah, d=datang)
-            st.session_state.pesan = f"Data {tgl:%d/%m/%Y} tersimpan."
-            st.rerun()
+    nilai = [int(lama.iloc[0][k]) for k in ("arman", "mardiah", "datang")] if ada else [0, 0, 0]
+    st.subheader(f"{tgl.day} {NAMA_BULAN[tgl.month - 1]} {tgl.year}")
     if "pesan" in st.session_state:
-        st.success(st.session_state.pop("pesan"))
+        st.success(st.session_state.pop("pesan"), icon="✅")
     if ada:
-        with st.expander("Hapus data tanggal ini"):
-            if st.button(f"Ya, hapus {tgl:%d/%m/%Y}"):
-                jalankan("DELETE FROM gas WHERE tgl=:t", t=key)
+        st.info(f"Sudah diisi. Arman {nilai[0]}, Mardiah {nilai[1]}, gas datang {nilai[2]}.")
+    versi = f"{key}-{ada}-{nilai}"
+    with st.form(f"form-{versi}"):
+        isian = [st.number_input(label, min_value=0, step=1, value=v or None,
+                                 placeholder="Kosong", key=f"{label}-{versi}")
+                 for label, v in zip(["Kuota Arman", "Kuota Mardiah", "Gas datang"], nilai)]
+        if st.form_submit_button("💾 Simpan perubahan" if ada else "💾 Simpan",
+                                 type="primary", width="stretch"):
+            if all(x is None for x in isian):
+                st.warning("Isi minimal satu kolom.")
+            else:
+                a, m, d = [int(x or 0) for x in isian]
+                jalankan("INSERT INTO gas VALUES (:t,:a,:m,:d) ON CONFLICT (tgl) DO UPDATE SET "
+                         "arman=excluded.arman, mardiah=excluded.mardiah, datang=excluded.datang",
+                         t=key, a=a, m=m, d=d)
+                st.session_state.pesan = f"Berhasil tersimpan untuk {tgl:%d/%m/%Y}."
                 st.rerun()
-
-with tab_input:
-    bulk.tampilkan(db())
+    if ada:
+        with st.expander("🗑️ Hapus data tanggal ini"):
+            st.write("Data yang dihapus tidak bisa dikembalikan.")
+            if st.button("Ya, hapus", key="hapus", width="stretch"):
+                jalankan("DELETE FROM gas WHERE tgl=:t", t=key)
+                st.session_state.pesan = f"Data {tgl:%d/%m/%Y} sudah dihapus."
+                st.rerun()
+    with st.expander("📥 Upload banyak data"):
+        bulk.tampilkan(db())
 
 if data.empty:
     for t in (tab_rekap, tab_bulan, tab_pdf):
@@ -121,26 +171,30 @@ hasil = hitung(data)
 hasil["bulan"] = hasil.tgl.dt.strftime("%Y-%m")
 daftar = sorted(hasil.bulan.unique(), reverse=True)
 
+
+def pendek(x):
+    if pd.isna(x):
+        return "Belum"
+    return status(x).replace("Kurang ", "-").replace("Lebih ", "+")
+
+
+def warna_pendek(s):
+    return warna("Kurang" if s.startswith("-") else "Lebih" if s.startswith("+") else s)
+
+
 with tab_rekap:
     bln = st.selectbox("Bulan", daftar)
     d = hasil[hasil.bulan == bln]
-    akhir = int(d.gap_total.iloc[-1])
-    x, y, z = st.columns(3)
-    x.metric("Total kuota", int(d.arman.sum() + d.mardiah.sum()))
-    y.metric("Gas datang", int(d.datang.sum()))
-    z.metric("Selisih sejak tgl 1", status(akhir))
+    st.markdown(f"**Kuota {int(d.arman.sum() + d.mardiah.sum())} · Datang {int(d.datang.sum())} · "
+                f"{status(int(d.gap_total.iloc[-1]))}**")
     tabel = pd.DataFrame({
-        "Tgl": d.tgl.dt.strftime("%d/%m/%Y"),
-        "Kuota Arman": d.arman,
-        "Kuota Mardiah": d.mardiah,
-        "Gas datang": d.datang,
-        "Gap kedatangan": d.gap.map(status),
-        "Gap sejak tgl 1": d.gap_total.map(status),
+        "Tgl": d.tgl.dt.strftime("%d/%m"), "Arman": d.arman, "Mardiah": d.mardiah,
+        "Datang": d.datang, "Gap": d.gap.map(pendek), "Total": d.gap_total.map(pendek),
     })
-    st.table(tabel.style.map(warna, subset=["Gap kedatangan", "Gap sejak tgl 1"]).hide(axis="index"))
-    st.download_button("Unduh CSV", tabel.to_csv(index=False), f"rekap-{bln}.csv")
-
-    st.subheader("Kuota vs gas datang (menumpuk sejak tgl 1)")
+    st.table(tabel.style.map(warna_pendek, subset=["Gap", "Total"]).hide(axis="index"))
+    st.caption("Gap = sejak kedatangan sebelumnya. Total = sejak tgl 1. (-) kurang, (+) lebih.")
+    st.download_button("Unduh CSV", tabel.to_csv(index=False), f"rekap-{bln}.csv", width="stretch")
+    st.subheader("Kuota vs gas datang")
     st.line_chart(pd.DataFrame({
         "Kuota": (d.arman + d.mardiah).cumsum().values,
         "Gas datang": d.datang.cumsum().values,
