@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 from sqlalchemy import create_engine, text
 
+import bulk
 from logic import hitung
 from pdf import NAMA_BULAN, buat_pdf
 
@@ -107,6 +108,9 @@ with tab_input:
             if st.button(f"Ya, hapus {tgl:%d/%m/%Y}"):
                 jalankan("DELETE FROM gas WHERE tgl=:t", t=key)
                 st.rerun()
+
+with tab_input:
+    bulk.tampilkan(db())
 
 if data.empty:
     for t in (tab_rekap, tab_bulan, tab_pdf):
