@@ -1,4 +1,3 @@
-import calendar
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -18,11 +17,6 @@ input{font-size:18px!important}
 .stButton button,.stFormSubmitButton button,.stDownloadButton button{min-height:46px}
 button[data-baseweb="tab"] p{font-size:15px}
 table{font-size:13px!important;width:100%} th,td{padding:6px 3px!important;text-align:center!important;white-space:nowrap}
-.st-key-kal [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:4px}
-.st-key-kal [data-testid="stColumn"]{min-width:0!important;width:0!important;flex:1 1 0!important}
-.st-key-kal button{min-height:40px!important;padding:0!important}
-.st-key-kal [class*="st-key-k1"] button{background:#2e7d32;color:#fff;border-color:#2e7d32}
-.st-key-kal [class*="st-key-k01"] button,.st-key-kal [class*="st-key-k11"] button{border:3px solid #ff9800}
 .st-key-hapus button{background:#c62828;color:#fff;border-color:#c62828}
 </style>""", unsafe_allow_html=True)
 
@@ -91,47 +85,16 @@ if db().url.drivername.startswith("sqlite"):
 
 data = pd.read_sql("SELECT * FROM gas", db())
 hari_ini = datetime.now(ZoneInfo("Asia/Jakarta")).date()
-st.session_state.setdefault("tgl", hari_ini)
-
-
-def pilih(t):
-    st.session_state.tgl = t
-
-
-def geser(n):
-    t = st.session_state.tgl
-    y, m = divmod(t.year * 12 + t.month - 1 + n, 12)
-    pilih(date(y, m + 1, 1))
-
-
-def kalender(tgl, terisi):
-    with st.container(key="kal"):
-        a, b, c = st.columns([1, 4, 1])
-        a.button("◀", on_click=geser, args=(-1,), width="stretch")
-        b.markdown(f"<h3 style='text-align:center'>{NAMA_BULAN[tgl.month - 1]} {tgl.year}</h3>",
-                   unsafe_allow_html=True)
-        c.button("▶", on_click=geser, args=(1,), width="stretch")
-        for kolom, h in zip(st.columns(7), ["Sn", "Sl", "Rb", "Km", "Jm", "Sb", "Mg"]):
-            kolom.markdown(f"<center><b>{h}</b></center>", unsafe_allow_html=True)
-        for minggu in calendar.monthcalendar(tgl.year, tgl.month):
-            for kolom, n in zip(st.columns(7), minggu):
-                if n:
-                    t = date(tgl.year, tgl.month, n)
-                    tanda = f"k{int(t.isoformat() in terisi)}{int(t == tgl)}"
-                    kolom.button(str(n), key=f"{tanda}-{t}", on_click=pilih, args=(t,), width="stretch")
-    st.caption("🟩 sudah diisi · bingkai oranye = tanggal dipilih")
 
 
 tab_input, tab_rekap, tab_bulan, tab_pdf = st.tabs(["✏️ Input", "📋 Rekap", "📊 Bulanan", "📄 PDF"])
 
 with tab_input:
-    tgl = st.session_state.tgl
-    kalender(tgl, set(data.tgl))
+    tgl = st.date_input("Tanggal (hari/bulan/tahun)", hari_ini, format="DD/MM/YYYY")
     key = tgl.isoformat()
     lama = data[data.tgl == key]
     ada = not lama.empty
     nilai = [int(lama.iloc[0][k]) for k in ("arman", "mardiah", "datang")] if ada else [0, 0, 0]
-    st.subheader(f"{tgl.day} {NAMA_BULAN[tgl.month - 1]} {tgl.year}")
     if "pesan" in st.session_state:
         st.success(st.session_state.pop("pesan"), icon="✅")
     if ada:
