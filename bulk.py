@@ -47,8 +47,6 @@ def baca(file):
 
 
 def tampilkan(engine):
-    st.divider()
-    st.subheader("📥 Upload banyak data")
     st.download_button("Unduh template Excel", template(), "template-gas.xlsx")
     file = st.file_uploader("Upload template yang sudah diisi", type="xlsx")
     if not file:
